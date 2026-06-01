@@ -19,9 +19,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.include_router(envios.router)
+app.include_router(envios.router_envios)
 
 
 @app.get("/")
-def root():
+def inicio():
     return {"mensaje": "Bienvenido a la API de Cargo Track"}
