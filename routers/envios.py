@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
-from typing import List
+from typing import List, Optional
 
 from database import get_session
-from models import Envio, Cliente
+from models import Envio, Cliente, EstadoEnvio  # <-- Agregamos EstadoEnvio aquí
 from schemas import EnvioCreate, EnvioRead, EnvioUpdate
 
 router = APIRouter(
@@ -27,9 +27,24 @@ def crear_envio(payload: EnvioCreate, db: Session = Depends(get_session)):
     db.refresh(nuevo_envio)
     return nuevo_envio
 
+# --- GET MODIFICADO CON PAGINACIÓN Y FILTRADO ---
 @router.get("/", response_model=List[EnvioRead])
-def listar_envios(db: Session = Depends(get_session)):
-    return db.exec(select(Envio)).all()
+def listar_envios(
+    skip: int = 0, 
+    limit: int = 10, 
+    estado: Optional[EstadoEnvio] = None, 
+    db: Session = Depends(get_session)
+):
+    query = select(Envio)
+    
+    # Aplicar filtro si viene en los Query Parameters
+    if estado:
+        query = query.where(Envio.estado == estado)
+        
+    # Aplicar límites de paginación
+    query = query.offset(skip).limit(limit)
+    
+    return db.exec(query).all()
 
 @router.put("/{envio_id}", response_model=EnvioRead)
 def actualizar_envio(envio_id: int, payload: EnvioUpdate, db: Session = Depends(get_session)):
