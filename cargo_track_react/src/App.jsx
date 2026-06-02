@@ -1,14 +1,31 @@
 import React, { useState, useEffect } from 'react';
 import Clientes from './components/Clientes'; 
 import Envios from './components/Envios';
+import Conductores from './components/Conductores';
+import Login from './components/Login'; // <-- IMPORTAMOS EL LOGIN
 
 export default function App() {
   const [opcion, setOpcion] = useState('Inicio');
-  const [apiStatus, setApiStatus] = useState('checking'); // checking, online, offline
+  const [apiStatus, setApiStatus] = useState('checking');
   const [stats, setStats] = useState({ clientes: 0, envios: 0, pendientes: 0 });
+  
+  // Estado para saber si el usuario está autenticado
+  const [isAuthenticated, setIsAuthenticated] = useState(!!localStorage.getItem('token'));
 
-  // Peticiones en tiempo real a FastAPI (Puerto 8005)
+  // Esta función se ejecuta cuando el login responde ok
+  const handleLoginSuccess = () => {
+    setIsAuthenticated(true);
+  };
+
+  // Función para cerrar sesión
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    setIsAuthenticated(false);
+  };
+
   useEffect(() => {
+    if (!isAuthenticated) return; // Si no está logueado, no hace peticiones
+
     const verificarAPI = async () => {
       try {
         const res = await fetch('http://127.0.0.1:8005/');
@@ -37,15 +54,19 @@ export default function App() {
     verificarAPI();
     const interval = setInterval(verificarAPI, 10000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isAuthenticated]);
+
+  // VISTA PROTEGIDA: Si no está autenticado, se le muestra la pantalla de Login
+  if (!isAuthenticated) {
+    return <Login onLoginSuccess={handleLoginSuccess} />;
+  }
 
   return (
     <div className="flex min-h-screen bg-[#0b0f19] text-slate-200 font-sans antialiased">
       
-      {/* SIDEBAR DE ALTA FIDELIDAD */}
+      {/* SIDEBAR */}
       <aside className="w-64 bg-[#111827] border-r border-slate-800/60 flex flex-col justify-between">
         <div className="p-6">
-          {/* Logo Corporativo */}
           <div className="flex items-center gap-3 px-2 py-1 mb-8">
             <div className="bg-blue-600/10 p-2 rounded-lg border border-blue-500/20 text-blue-500">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -59,7 +80,6 @@ export default function App() {
             </div>
           </div>
           
-          {/* Navegación Estilizada */}
           <nav className="space-y-1.5">
             {[
               { id: 'Inicio', label: 'Dashboard', icon: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z' },
@@ -88,30 +108,37 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Perfil de Usuario Abajo */}
-        <div className="p-4 border-t border-slate-800/40 bg-[#0d121f]">
-          <div className="flex items-center gap-3 px-2 py-1">
-            <div className="w-8 h-8 rounded-full bg-blue-500/20 border border-blue-500/30 flex items-center justify-center font-bold text-xs text-blue-400">
-              AD
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-white leading-none">Administrador</p>
-              <span className="text-[10px] text-emerald-400 font-medium">Módulo de Control</span>
+        {/* Perfil de Usuario y Cierre de Sesión */}
+        <div className="p-4 border-t border-slate-800/40 bg-[#0d121f] space-y-3">
+          <div className="flex items-center justify-between px-2 py-1">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-blue-500/20 border border-blue-500/30 flex items-center justify-center font-bold text-xs text-blue-400">
+                AD
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-white leading-none">Admin</p>
+                <span className="text-[10px] text-emerald-400 font-medium">En línea</span>
+              </div>
             </div>
           </div>
+          <button 
+            onClick={handleLogout}
+            className="w-full text-center px-3 py-2 bg-slate-800/50 hover:bg-rose-500/10 border border-slate-800 text-slate-400 hover:text-rose-400 rounded-xl text-xs font-semibold transition-all"
+          >
+            Cerrar Sesión
+          </button>
         </div>
       </aside>
 
       {/* CUERPO DEL CONTENIDO */}
       <div className="flex-1 flex flex-col min-w-0">
         
-        {/* TOPBAR SUPERIOR DISCRETA */}
+        {/* TOPBAR SUPERIOR */}
         <header className="h-16 bg-[#111827] border-b border-slate-800/60 px-8 flex items-center justify-between">
           <div>
             <span className="text-xs font-mono text-slate-500">Workspace / {opcion}</span>
           </div>
           
-          {/* Indicador de Estado de la API Premium */}
           <div className="flex items-center gap-2.5 bg-[#172033] px-4 py-1.5 rounded-full border border-slate-800">
             <span className="text-[11px] text-slate-400 font-medium">Core Server:</span>
             <div className="flex items-center gap-1.5">
@@ -131,17 +158,12 @@ export default function App() {
         <main className="flex-1 p-8 overflow-y-auto">
           {opcion === 'Inicio' && (
             <div className="space-y-8 max-w-7xl mx-auto">
-              
-              {/* Saludo Ejecutivo */}
               <div>
                 <h2 className="text-2xl font-bold text-white tracking-tight">Consola de Monitoreo</h2>
                 <p className="text-slate-400 text-sm mt-0.5">Indicadores operacionales clave y rendimiento del sistema logístico.</p>
               </div>
 
-              {/* GRID DE KPIs DE ALTA FIDELIDAD */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                
-                {/* KPI 1 */}
                 <div className="bg-[#111827] border border-slate-800/80 p-6 rounded-2xl relative overflow-hidden group hover:border-slate-700 transition-all duration-300">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-blue-600/5 rounded-full blur-xl group-hover:bg-blue-600/10 transition-all" />
                   <div className="flex justify-between items-start">
@@ -160,7 +182,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* KPI 2 */}
                 <div className="bg-[#111827] border border-slate-800/80 p-6 rounded-2xl relative overflow-hidden group hover:border-slate-700 transition-all duration-300">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-600/5 rounded-full blur-xl group-hover:bg-indigo-600/10 transition-all" />
                   <div className="flex justify-between items-start">
@@ -180,7 +201,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* KPI 3 */}
                 <div className="bg-[#111827] border border-slate-800/80 p-6 rounded-2xl relative overflow-hidden group hover:border-slate-700 transition-all duration-300">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-600/5 rounded-full blur-xl group-hover:bg-emerald-600/10 transition-all" />
                   <div className="flex justify-between items-start">
@@ -195,20 +215,16 @@ export default function App() {
                     </div>
                   </div>
                   <div className="mt-4 flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-                    <span>Unidades de transporte verificadas</span>
+                    <span>Unidades de transporte verified</span>
                   </div>
                 </div>
-
               </div>
 
-              {/* CONTENEDOR DE BIENVENIDA EMPRESARIAL */}
               <div className="bg-[#111827] border border-slate-800/60 p-8 rounded-2xl shadow-xl relative overflow-hidden">
                 <div className="relative z-10 max-w-2xl">
                   <h3 className="text-xl font-bold text-white mb-2">Plataforma Logística Unificada</h3>
                   <p className="text-slate-400 text-sm leading-relaxed mb-4">
-                    Este panel interactivo opera de manera asíncrona sobre los servicios centrales de Cargo Track. 
-                    A través de esta consola puede auditar las solicitudes de carga, registrar nuevos clientes corporativos 
-                    y despachar guías de transporte con trazabilidad criptográfica.
+                    Este panel interactivo opera de manera asíncrona sobre los servicios centrales de Cargo Track.
                   </p>
                   <div className="flex gap-4">
                     <button onClick={() => setOpcion('Clientes')} className="bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs px-4 py-2.5 rounded-xl transition-all shadow-md shadow-blue-600/10">
@@ -220,34 +236,12 @@ export default function App() {
                   </div>
                 </div>
               </div>
-
             </div>
           )}
 
-          {/* ========================================== */}
-          {/* SECCIONES DINÁMICAS ASOCIADAS AL SIDEBAR   */}
-          {/* ========================================== */}
           {opcion === 'Clientes' && <Clientes />}
-          
           {opcion === 'Envíos' && <Envios />}
-
-          {opcion === 'Conductores' && (
-            <div className="max-w-7xl mx-auto">
-              <div className="bg-[#111827] border border-slate-800/80 p-8 rounded-2xl text-center text-slate-400 shadow-xl">
-                <div className="w-12 h-12 bg-blue-500/10 text-blue-500 rounded-full flex items-center justify-center mx-auto mb-4 border border-blue-500/10">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                  </svg>
-                </div>
-                <h3 className="text-lg font-bold text-white mb-1">Personal de Conducción</h3>
-                <p className="text-sm text-slate-400 mb-6">Módulo en desarrollo para la asignación de vehículos, licencias de tránsito y cuadrantes de entrega.</p>
-                
-                <div className="max-w-xs mx-auto p-3 bg-[#172033] rounded-xl border border-slate-800 text-xs text-slate-500 font-mono">
-                  Fase de despliegue: Sprint 2
-                </div>
-              </div>
-            </div>
-          )}
+          {opcion === 'Conductores' && <Conductores />}
         </main>
       </div>
 

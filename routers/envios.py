@@ -1,68 +1,94 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
-from typing import List, Optional
+from typing import List
+from datetime import datetime
+from ..database import get_session # Ajusta esta importación según tu estructura
+from ..models import Envio, HistorialEstado, EstadoEnvio # Tus modelos limpios
 
-from database import get_session
-from models import Envio, Cliente, EstadoEnvio
-from schemas import EnvioCreate, EnvioRead, EnvioUpdate
-from auth import get_current_user  # <-- Importamos la seguridad
+router = APIRouter(prefix="/envios", tags=["envios"])
 
-router = APIRouter(
-    prefix="/envios",
-    tags=["Envíos"]
-)
+# Diccionario de transiciones válidas para cuidar la lógica de negocio
+TRANSICIONES_VALIDAS = {
+    EstadoEnvio.PENDIENTE: [EstadoEnvio.ENVIADO, EstadoEnvio.CANCELADO],
+    EstadoEnvio.ENVIADO: [EstadoEnvio.ENTREGADO, EstadoEnvio.CANCELADO],
+    EstadoEnvio.ENTREGADO: [], # Estado final, no se puede mover de aquí
+    EstadoEnvio.CANCELADO: []  # Estado final
+}
 
-# PROTEGIDO (Lleva la dependencia al final)
-@router.post("/", response_model=EnvioRead, status_code=status.HTTP_201_CREATED)
-def crear_envio(
-    payload: EnvioCreate, 
-    db: Session = Depends(get_session),
-    _: dict = Depends(get_current_user)  # <-- Bloqueado
-):
-    cliente = db.get(Cliente, payload.cliente_id)
-    if not cliente:
+# 1. ENDPOINT PARA CREAR ENVÍO (E inserta su estado inicial)
+@router.post("/", response_model=Envio, status_code=status.HTTP_201_CREATED)
+def crear_envio(envio_data: Envio, session: Session = Depends(get_session)):
+    # Guardamos el envío
+    session.add(envio_data)
+    session.commit()
+    session.refresh(envio_data)
+    
+    # Creamos de una vez el registro inicial en el historial
+    historial_inicial = HistorialEstado(
+        envio_id=envio_data.id,
+        estado=envio_data.estado,
+        nota="Guía de transporte generada e iniciada en sistema."
+    )
+    session.add(historial_inicial)
+    session.commit()
+    
+    return envio_data
+
+# 2. ENDPOINT PARA LISTAR TODOS LOS ENVÍOS
+@router.get("/", response_model=List[Envio])
+def listar_envios(session: Session = Depends(get_session)):
+    return session.exec(select(Envio)).all()
+
+# 3. ENDPOINT PARA OBTENER UN ENVÍO POR ID (Lo necesita el rastreador)
+@router.get("/{envio_id}", response_model=Envio)
+def obtener_envio(envio_id: int, session: Session = Depends(get_session)):
+    envio = session.get(Envio, envio_id)
+    if not envio:
+        raise HTTPException(status_code=404, detail="Envío no encontrado")
+    return envio
+
+# 4. ENDPOINT PARA CAMBIAR EL ESTADO (Y guardar la trazabilidad)
+@router.patch("/{envio_id}/estado", response_model=Envio)
+def cambiar_estado(envio_id: int, nuevo_estado: EstadoEnvio, nota: str = None, session: Session = Depends(get_session)):
+    envio = session.get(Envio, envio_id)
+    if not envio:
+        raise HTTPException(status_code=404, detail="Envío no encontrado")
+    
+    # Validar si el cambio de estado es permitido según el flujo lógico
+    if nuevo_estado not in TRANSICIONES_VALIDAS[envio.estado]:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"El cliente con ID {payload.cliente_id} no existe."
+            status_code=422,
+            detail=f"Transición no permitida: No se puede cambiar de {envio.estado.value} a {nuevo_estado.value}"
         )
     
-    nuevo_envio = Envio.model_validate(payload)
-    db.add(nuevo_envio)
-    db.commit()
-    db.refresh(nuevo_envio)
-    return nuevo_envio
-
-# PÚBLICO (No lleva la dependencia)
-@router.get("/", response_model=List[EnvioRead])
-def listar_envios(
-    skip: int = 0, 
-    limit: int = 10, 
-    estado: Optional[EstadoEnvio] = None, 
-    db: Session = Depends(get_session)
-):
-    query = select(Envio)
-    if estado:
-        query = query.where(Envio.estado == estado)
-    query = query.offset(skip).limit(limit)
-    return db.exec(query).all()
-
-# PROTEGIDO
-@router.put("/{envio_id}", response_model=EnvioRead)
-def actualizar_envio(
-    envio_id: int, 
-    payload: EnvioUpdate, 
-    db: Session = Depends(get_session),
-    _: dict = Depends(get_current_user)  # <-- Bloqueado
-):
-    db_envio = db.get(Envio, envio_id)
-    if not db_envio:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Envio no encontrado.")
+    # Actualizamos el estado del envío principal
+    envio.estado = nuevo_estado
+    session.add(envio)
     
-    data_actualizar = payload.model_dump(exclude_unset=True)
-    for key, value in data_actualizar.items():
-        setattr(db_envio, key, value)
+    # Creamos el nuevo renglón en la bitácora/historial
+    historial = HistorialEstado(
+        envio_id=envio.id,
+        estado=nuevo_estado,
+        nota=nota or f"El envío cambió a estado: {nuevo_estado.value}"
+    )
+    session.add(historial)
+    
+    session.commit()
+    session.refresh(envio)
+    return envio
+
+# 5. NUEVO ENDPOINT: CONSULTAR EL HISTORIAL CRONOLÓGICO
+@router.get("/{envio_id}/historial", summary="Historial de estados de un envío")
+def historial_envio(envio_id: int, session: Session = Depends(get_session)):
+    envio = session.get(Envio, envio_id)
+    if not envio:
+        raise HTTPException(status_code=404, detail="Envío no encontrado")
         
-    db.add(db_envio)
-    db.commit()
-    db.refresh(db_envio)
-    return db_envio
+    # Buscamos el historial ordenado desde el más viejo hasta el más reciente
+    historial = session.exec(
+        select(HistorialEstado)
+        .where(HistorialEstado.envio_id == envio_id)
+        .order_by(HistorialEstado.fecha)
+    ).all()
+    
+    return historial

@@ -5,6 +5,9 @@ export default function Envios() {
   const [envios, setEnvios] = useState([]);
   const [loading, setLoading] = useState(false);
 
+  // Estado para el filtro de rastreo de guías
+  const [buscar, setBuscar] = useState('');
+
   // Estados del formulario
   const [clienteId, setClienteId] = useState('');
   const [origen, setOrigen] = useState('');
@@ -18,14 +21,22 @@ export default function Envios() {
   const cargarEnvios = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/envios/`);
+      // Usamos el token del localStorage para listar de forma segura si el backend lo pide
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_URL}/envios/`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
       if (res.ok) {
         const data = await res.json();
         setEnvios(data);
       }
-  } catch (error) {
+    } catch (error) {
       console.error("Error cargando envíos:", error);
-    } finally { setLoading(false); } // <-- CAMBIADO A finally
+    } finally {
+      setLoading(false);
+    }
   };
   
   useEffect(() => {
@@ -41,19 +52,15 @@ export default function Envios() {
       return;
     }
 
+    // EXTRAEMOS EL TOKEN REAL QUE GUARDÓ EL LOGIN
+    const token = localStorage.getItem('token');
+
+    if (!token) {
+      setStatusMsg({ type: 'error', text: '🔴 Sesión inválida o expirada. Por favor, inicia sesión nuevamente.' });
+      return;
+    }
+
     try {
-      // 1. Obtener Token JWT seguro
-      const loginRes = await fetch(`${API_URL}/auth/token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ username: 'admin', password: 'secret123' })
-      });
-
-      if (!loginRes.ok) throw new Error('Falló la autenticación base');
-      const authData = await loginRes.json();
-      const token = authData.access_token;
-
-      // 2. Despachar envío
       const payload = {
         cliente_id: parseInt(clienteId),
         origen,
@@ -62,6 +69,7 @@ export default function Envios() {
         descripcion: descripcion || null
       };
 
+      // Enviamos la petición usando el token almacenado legítimamente
       const res = await fetch(`${API_URL}/envios/`, {
         method: 'POST',
         headers: {
@@ -74,14 +82,28 @@ export default function Envios() {
       if (res.status === 201) {
         setStatusMsg({ type: 'success', text: '🎉 ¡Guía de transporte generada con éxito!' });
         setClienteId(''); setOrigen(''); setDestino(''); setPeso(''); setDescripcion('');
+      } else if (res.status === 401 || res.status === 403) {
+        setStatusMsg({ type: 'error', text: '❌ No tienes permisos o el token expiró.' });
       } else {
         const errData = await res.json();
-        setStatusMsg({ type: 'error', text: `❌ Fallo en registro: ${errData.message || 'Verifica el ID del cliente'}` });
+        setStatusMsg({ type: 'error', text: `❌ Fallo en registro: ${errData.message || 'Verifica los datos'}` });
       }
     } catch (error) {
       setStatusMsg({ type: 'error', text: '🔴 Error al conectar con el backend.' });
     }
   };
+
+  // Función de filtrado en tiempo real (Rastreo)
+  const datosFiltrados = envios.filter((item) => {
+    const texto = buscar.toLowerCase().trim();
+    if (!texto) return true;
+
+    return (
+      item.id.toString().includes(texto) ||
+      item.destino.toLowerCase().includes(texto) ||
+      `trk-${item.id}`.includes(texto)
+    );
+  });
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -101,47 +123,76 @@ export default function Envios() {
       </div>
 
       {activeTab === 'listar' ? (
-        <div className="bg-[#111827] border border-slate-800/60 rounded-2xl overflow-hidden shadow-xl">
-          {loading ? (
-            <div className="p-8 text-center text-slate-400 font-medium">Consultando tráfico...</div>
-          ) : envios.length === 0 ? (
-            <div className="p-12 text-center text-slate-500">No se registran órdenes logísticas activas.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-800 bg-[#161f30]/40 text-xs font-semibold uppercase text-slate-400 tracking-wider">
-                    <th className="px-6 py-4">No. Guía</th>
-                    <th className="px-6 py-4">Cliente</th>
-                    <th className="px-6 py-4">Ruta (Origen ➔ Destino)</th>
-                    <th className="px-6 py-4">Masa (Kg)</th>
-                    <th className="px-6 py-4">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-850 text-sm">
-                  {envios.map((e) => (
-                    <tr key={e.id} className="hover:bg-slate-800/30 transition-colors">
-                      <td className="px-6 py-4 font-mono font-bold text-indigo-400">#TRK-{e.id}</td>
-                      <td className="px-6 py-4 font-medium text-slate-400">ID: {e.cliente_id}</td>
-                      <td className="px-6 py-4 text-white">
-                        <span className="text-slate-400 text-xs">{e.origen}</span>
-                        <span className="mx-2 text-indigo-500">➔</span>
-                        <span className="font-semibold">{e.destino}</span>
-                      </td>
-                      <td className="px-6 py-4 font-mono text-slate-300">{e.peso} Kg</td>
-                      <td className="px-6 py-4">
-                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase ${
-                          e.estado === 'Pendiente' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                        }`}>
-                          {e.estado}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <div className="space-y-4">
+          
+          {/* Barra de Rastreo */}
+          <div className="bg-[#111827] border border-slate-800/60 p-4 rounded-xl flex items-center gap-3">
+            <div className="text-slate-500 pl-1">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
             </div>
-          )}
+            <input 
+              type="text"
+              value={buscar}
+              onChange={(e) => setBuscar(e.target.value)}
+              placeholder="Rastrear envío... Coloca el No. de Guía o Destino (Ej: TRK-1 o Barranquilla)"
+              className="w-full bg-transparent text-sm text-white focus:outline-none placeholder-slate-500"
+            />
+            {buscar && (
+              <button 
+                onClick={() => setBuscar('')}
+                className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-lg transition-all"
+              >
+                Limpiar
+              </button>
+            )}
+          </div>
+
+          <div className="bg-[#111827] border border-slate-800/60 rounded-2xl overflow-hidden shadow-xl">
+            {loading ? (
+              <div className="p-8 text-center text-slate-400 font-medium">Consultando tráfico...</div>
+            ) : datosFiltrados.length === 0 ? (
+              <div className="p-12 text-center text-slate-500">
+                {buscar ? 'No se encontraron guías que coincidan con el rastreo.' : 'No se registran órdenes logísticas activas.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-800 bg-[#161f30]/40 text-xs font-semibold uppercase text-slate-400 tracking-wider">
+                      <th className="px-6 py-4">No. Guía</th>
+                      <th className="px-6 py-4">Cliente</th>
+                      <th className="px-6 py-4">Ruta (Origen ➔ Destino)</th>
+                      <th className="px-6 py-4">Masa (Kg)</th>
+                      <th className="px-6 py-4">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-850 text-sm">
+                    {datosFiltrados.map((e) => (
+                      <tr key={e.id} className="hover:bg-slate-800/30 transition-colors">
+                        <td className="px-6 py-4 font-mono font-bold text-indigo-400">#TRK-{e.id}</td>
+                        <td className="px-6 py-4 font-medium text-slate-400">ID: {e.cliente_id}</td>
+                        <td className="px-6 py-4 text-white">
+                          <span className="text-slate-400 text-xs">{e.origen}</span>
+                          <span className="mx-2 text-indigo-500">➔</span>
+                          <span className="font-semibold">{e.destino}</span>
+                        </td>
+                        <td className="px-6 py-4 font-mono text-slate-300">{e.peso} Kg</td>
+                        <td className="px-6 py-4">
+                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase ${
+                            e.estado === 'Pendiente' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                          }`}>
+                            {e.estado}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         <div className="bg-[#111827] border border-slate-800/60 rounded-2xl p-8 max-w-2xl shadow-xl">

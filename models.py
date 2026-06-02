@@ -25,7 +25,7 @@ class Cliente(SQLModel, table=True):
     # Relación: Un cliente tiene muchos envíos
     envios: List["Envio"] = Relationship(back_populates="cliente")
 
-# 4. MODELO ENVÍO
+# 4. MODELO ENVÍO (Actualiza solo las relaciones de este modelo)
 class Envio(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     cliente_id: int = Field(foreign_key="cliente.id")
@@ -35,8 +35,11 @@ class Envio(SQLModel, table=True):
     descripcion: Optional[str] = None
     estado: EstadoEnvio = Field(default=EstadoEnvio.PENDIENTE)
     
-    # Relación: El envío pertenece a un cliente
+    # Relaciones existentes
     cliente: Optional[Cliente] = Relationship(back_populates="envios")
+    
+    # NUEVA RELACIÓN: Un envío acumula muchos registros de historial
+    historial: List["HistorialEstado"] = Relationship(back_populates="envio")
 
 # 5. MODELO CONDUCTOR
 class Conductor(SQLModel, table=True):
@@ -57,3 +60,14 @@ class Ruta(SQLModel, table=True):
     
     # Relación muchos a muchos con Conductores
     conductores: List[Conductor] = Relationship(back_populates="rutas", link_model=ConductorRuta)
+
+# 7. MODELO HISTORIAL DE ESTADOS (Agregar al final del archivo)
+class HistorialEstado(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    envio_id: int = Field(foreign_key="envio.id")
+    estado: EstadoEnvio = Field(default=EstadoEnvio.PENDIENTE)
+    fecha: datetime = Field(default_factory=datetime.utcnow)
+    nota: Optional[str] = Field(default=None)
+    
+    # Relación inversa hacia el envío
+    envio: Optional[Envio] = Relationship(back_populates="historial")
