@@ -3,17 +3,22 @@ from sqlmodel import Session, select
 from typing import List, Optional
 
 from database import get_session
-from models import Envio, Cliente, EstadoEnvio  # <-- Agregamos EstadoEnvio aquí
+from models import Envio, Cliente, EstadoEnvio
 from schemas import EnvioCreate, EnvioRead, EnvioUpdate
+from auth import get_current_user  # <-- Importamos la seguridad
 
 router = APIRouter(
     prefix="/envios",
     tags=["Envíos"]
 )
 
+# PROTEGIDO (Lleva la dependencia al final)
 @router.post("/", response_model=EnvioRead, status_code=status.HTTP_201_CREATED)
-def crear_envio(payload: EnvioCreate, db: Session = Depends(get_session)):
-    # Validar que el cliente exista en la base de datos
+def crear_envio(
+    payload: EnvioCreate, 
+    db: Session = Depends(get_session),
+    _: dict = Depends(get_current_user)  # <-- Bloqueado
+):
     cliente = db.get(Cliente, payload.cliente_id)
     if not cliente:
         raise HTTPException(
@@ -27,7 +32,7 @@ def crear_envio(payload: EnvioCreate, db: Session = Depends(get_session)):
     db.refresh(nuevo_envio)
     return nuevo_envio
 
-# --- GET MODIFICADO CON PAGINACIÓN Y FILTRADO ---
+# PÚBLICO (No lleva la dependencia)
 @router.get("/", response_model=List[EnvioRead])
 def listar_envios(
     skip: int = 0, 
@@ -36,23 +41,23 @@ def listar_envios(
     db: Session = Depends(get_session)
 ):
     query = select(Envio)
-    
-    # Aplicar filtro si viene en los Query Parameters
     if estado:
         query = query.where(Envio.estado == estado)
-        
-    # Aplicar límites de paginación
     query = query.offset(skip).limit(limit)
-    
     return db.exec(query).all()
 
+# PROTEGIDO
 @router.put("/{envio_id}", response_model=EnvioRead)
-def actualizar_envio(envio_id: int, payload: EnvioUpdate, db: Session = Depends(get_session)):
+def actualizar_envio(
+    envio_id: int, 
+    payload: EnvioUpdate, 
+    db: Session = Depends(get_session),
+    _: dict = Depends(get_current_user)  # <-- Bloqueado
+):
     db_envio = db.get(Envio, envio_id)
     if not db_envio:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Envio no encontrado.")
     
-    # exclude_unset=True ignora los campos que el usuario no mandó en el JSON
     data_actualizar = payload.model_dump(exclude_unset=True)
     for key, value in data_actualizar.items():
         setattr(db_envio, key, value)
