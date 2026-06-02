@@ -3,18 +3,17 @@ from enum import Enum
 from sqlmodel import SQLModel, Field, Relationship  
 
 
-class EstadiEnvio(str, Enum):
+class EstadoEnvio(str, Enum):
     PENDIENTE = "Pendiente"
     ENVIADO = "Enviado"
     ENTREGADO = "Entregado"
     CANCELADO = "Cancelado"
 
-class Cliente(SQLModel):
+class Cliente(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     nombre: str = Field(max_length=100)
-    email: str = Field(Unique=True, max_length=150)
+    email: str = Field(unique=True, max_length=150)  # <-- Asegúrate de que esté en minúscula
     telefono: Optional[str] = Field(default=None, max_length=20)
-
 
     envios: List["Envio"] = Relationship(back_populates="cliente")
 
