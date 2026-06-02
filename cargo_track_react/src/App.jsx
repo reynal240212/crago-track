@@ -15,7 +15,6 @@ export default function App() {
         if (res.ok) {
           setApiStatus('online');
           
-          // Corrección: Cambiado # por // para comentarios válidos en JS
           const [resClientes, resEnvios] = await Promise.all([
             fetch('http://127.0.0.1:8005/clientes/').then(r => r.json()).catch(() => []),
             fetch('http://127.0.0.1:8005/envios/').then(r => r.json()).catch(() => [])
@@ -36,10 +35,10 @@ export default function App() {
     };
 
     verificarAPI();
-    // Corrección: Cambiado # por // para comentarios válidos en JS
     const interval = setInterval(verificarAPI, 10000);
     return () => clearInterval(interval);
   }, []);
+
   return (
     <div className="flex min-h-screen bg-[#0b0f19] text-slate-200 font-sans antialiased">
       
@@ -225,19 +224,26 @@ export default function App() {
             </div>
           )}
 
-          {opcion !== 'Inicio' && (
+          {/* ========================================== */}
+          {/* SECCIONES DINÁMICAS ASOCIADAS AL SIDEBAR   */}
+          {/* ========================================== */}
+          {opcion === 'Clientes' && <Clientes />}
+          
+          {opcion === 'Envíos' && <Envios />}
+
+          {opcion === 'Conductores' && (
             <div className="max-w-7xl mx-auto">
               <div className="bg-[#111827] border border-slate-800/80 p-8 rounded-2xl text-center text-slate-400 shadow-xl">
                 <div className="w-12 h-12 bg-blue-500/10 text-blue-500 rounded-full flex items-center justify-center mx-auto mb-4 border border-blue-500/10">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                   </svg>
                 </div>
-                <h3 className="text-lg font-bold text-white mb-1">Módulo Operativo Activo</h3>
-                <p className="text-sm text-slate-400 mb-6">El espacio de trabajo para <span className="text-blue-400 font-semibold">{opcion}</span> se encuentra listo para inyectar componentes.</p>
+                <h3 className="text-lg font-bold text-white mb-1">Personal de Conducción</h3>
+                <p className="text-sm text-slate-400 mb-6">Módulo en desarrollo para la asignación de vehículos, licencias de tránsito y cuadrantes de entrega.</p>
                 
                 <div className="max-w-xs mx-auto p-3 bg-[#172033] rounded-xl border border-slate-800 text-xs text-slate-500 font-mono">
-                  src/components/{opcion.toLowerCase()}.jsx
+                  Fase de despliegue: Sprint 2
                 </div>
               </div>
             </div>
