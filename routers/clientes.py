@@ -4,29 +4,30 @@ from typing import List
 
 from database import get_session
 from models import Cliente
+from schemas import ClienteCreate, ClienteRead  # <-- Importamos los nuevos esquemas
 
 router = APIRouter(
     prefix="/clientes",
     tags=["Clientes"]
 )
 
-# Endpoint para registrar un cliente directamente con el modelo de la BD
-@router.post("/", response_model=Cliente, status_code=status.HTTP_201_CREATED)
-def crear_cliente(cliente: Cliente, db: Session = Depends(get_session)):
+@router.post("/", response_model=ClienteRead, status_code=status.HTTP_201_CREATED)
+def crear_cliente(payload: ClienteCreate, db: Session = Depends(get_session)):
     # Validar si el correo ya existe
-    existe = db.exec(select(Cliente).where(Cliente.email == cliente.email)).first()
+    existe = db.exec(select(Cliente).where(Cliente.email == payload.email)).first()
     if existe:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Este correo ya está registrado."
         )
     
-    db.add(cliente)
+    # Mapeamos los datos de Pydantic al modelo de SQLModel usando model_validate
+    nuevo_cliente = Cliente.model_validate(payload)
+    db.add(nuevo_cliente)
     db.commit()
-    db.refresh(cliente)
-    return cliente
+    db.refresh(nuevo_cliente)
+    return nuevo_cliente
 
-# Endpoint para listar todos los clientes
-@router.get("/", response_model=List[Cliente])
+@router.get("/", response_model=List[ClienteRead])
 def listar_clientes(db: Session = Depends(get_session)):
     return db.exec(select(Cliente)).all()
