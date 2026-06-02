@@ -1,6 +1,7 @@
 from typing import Optional, List
 from enum import Enum
 from sqlmodel import SQLModel, Field, Relationship
+from models import EstadoEnvio
 
 # 1. ENUMS
 class EstadoEnvio(str, Enum):
