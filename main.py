@@ -6,6 +6,7 @@ from database import create_db_and_tables
 
 from routers.clientes import router as clientes_router
 from routers.envios import router as envios_router
+from routers.conductores import router as conductores_router
 from routers.auth import router as auth_router
 
 app = FastAPI(title="Cargo Track API")
@@ -60,6 +61,7 @@ def global_exception_handler(request: Request, exc: Exception):
 app.include_router(auth_router)
 app.include_router(clientes_router)
 app.include_router(envios_router)
+app.include_router(conductores_router)
 
 @app.get("/")
 def index():

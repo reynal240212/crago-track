@@ -2,6 +2,7 @@ from typing import Optional, List
 from enum import Enum
 from sqlmodel import SQLModel, Field, Relationship
 from enum import Enum
+from datetime import datetime
 
 # 1. ENUMS
 class EstadoEnvio(str, Enum):
@@ -61,7 +62,7 @@ class Ruta(SQLModel, table=True):
     # Relación muchos a muchos con Conductores
     conductores: List[Conductor] = Relationship(back_populates="rutas", link_model=ConductorRuta)
 
-# 7. MODELO HISTORIAL DE ESTADOS (Agregar al final del archivo)
+# 7. MODELO HISTORIAL DE ESTADOS
 class HistorialEstado(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     envio_id: int = Field(foreign_key="envio.id")

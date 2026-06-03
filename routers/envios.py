@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 from typing import List
-from datetime import datetime
-from ..database import get_session # Ajusta esta importación según tu estructura
-from ..models import Envio, HistorialEstado, EstadoEnvio # Tus modelos limpios
+from database import get_session 
+from models import Envio, HistorialEstado, EstadoEnvio 
 
 router = APIRouter(prefix="/envios", tags=["envios"])
+
+
 
 # Diccionario de transiciones válidas para cuidar la lógica de negocio
 TRANSICIONES_VALIDAS = {
@@ -92,3 +93,19 @@ def historial_envio(envio_id: int, session: Session = Depends(get_session)):
     ).all()
     
     return historial
+
+# 6. ENDPOINT PARA ELIMINAR UN ENVÍO (CRUD Completo)
+@router.delete("/{envio_id}", status_code=status.HTTP_200_OK)
+def eliminar_envio(envio_id: int, session: Session = Depends(get_session)):
+    envio = session.get(Envio, envio_id)
+    if not envio:
+        raise HTTPException(status_code=404, detail="Envío no encontrado")
+    
+    # Primero borramos su historial para que no cause errores de llave foránea (restricción de integridad)
+    session.exec(select(HistorialEstado).where(HistorialEstado.envio_id == envio_id)).delete()
+    
+    # Ahora sí borramos el envío principal
+    session.delete(envio)
+    session.commit()
+    
+    return {"status": "success", "message": f"Envio {envio_id} eliminado correctamente junto a su historial."}

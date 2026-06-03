@@ -40,7 +40,20 @@ class EnvioRead(BaseModel):
     class Config:
         from_attributes = True
 
-# Esquema opcional para actualizar solo ciertos campos (como el estado)
+class ConductorCreate(BaseModel):
+    nombre: str
+    licencia: str
+    email: str
+
+class ConductorRead(BaseModel):
+    id: int
+    nombre: str
+    licencia: str
+    email: str
+
+    class Config:
+        from_attributes = True
+
 class EnvioUpdate(BaseModel):
     origen: Optional[str] = None
     destino: Optional[str] = None
