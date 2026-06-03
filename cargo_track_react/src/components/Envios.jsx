@@ -1,14 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 
 export default function Envios() {
   const [activeTab, setActiveTab] = useState('listar');
   const [envios, setEnvios] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  // Estado para el filtro de rastreo de guías
-  const [buscar, setBuscar] = useState('');
+  const [buscar, setBuscar] = useState(() => sessionStorage.getItem('rastreoBuscar') || '');
 
-  // Estados del formulario
   const [clienteId, setClienteId] = useState('');
   const [origen, setOrigen] = useState('');
   const [destino, setDestino] = useState('');
@@ -16,31 +14,37 @@ export default function Envios() {
   const [descripcion, setDescripcion] = useState('');
   const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
 
+  const [confirmDelete, setConfirmDelete] = useState({});
+  const [cambiandoEstado, setCambiandoEstado] = useState(null);
+  const [errorEstado, setErrorEstado] = useState('');
+
   const API_URL = 'http://127.0.0.1:8005';
+  const ESTADOS = ['Pendiente', 'Enviado', 'Entregado', 'Cancelado'];
+
+  useEffect(() => {
+    sessionStorage.setItem('rastreoBuscar', buscar);
+  }, [buscar]);
 
   const cargarEnvios = async () => {
     setLoading(true);
     try {
-      // Usamos el token del localStorage para listar de forma segura si el backend lo pide
       const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/envios/`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
+        headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
         const data = await res.json();
         setEnvios(data);
       }
-    } catch (error) {
-      console.error("Error cargando envíos:", error);
+    } catch {
+      console.error("Error cargando envíos");
     } finally {
       setLoading(false);
     }
   };
-  
+
   useEffect(() => {
-    if (activeTab === 'listar') cargarEnvios();
+    if (activeTab === 'listar') setTimeout(cargarEnvios);
   }, [activeTab]);
 
   const handleSubmit = async (e) => {
@@ -52,7 +56,6 @@ export default function Envios() {
       return;
     }
 
-    // EXTRAEMOS EL TOKEN REAL QUE GUARDÓ EL LOGIN
     const token = localStorage.getItem('token');
 
     if (!token) {
@@ -69,7 +72,6 @@ export default function Envios() {
         descripcion: descripcion || null
       };
 
-      // Enviamos la petición usando el token almacenado legítimamente
       const res = await fetch(`${API_URL}/envios/`, {
         method: 'POST',
         headers: {
@@ -88,16 +90,62 @@ export default function Envios() {
         const errData = await res.json();
         setStatusMsg({ type: 'error', text: `❌ Fallo en registro: ${errData.message || 'Verifica los datos'}` });
       }
-    } catch (error) {
+    } catch {
       setStatusMsg({ type: 'error', text: '🔴 Error al conectar con el backend.' });
     }
   };
 
-  // Función de filtrado en tiempo real (Rastreo)
+  const handleEliminarEnvio = async (id) => {
+    if (!confirmDelete[id]) return;
+
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_URL}/envios/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+
+      if (res.ok) {
+        setConfirmDelete(prev => ({ ...prev, [id]: false }));
+        cargarEnvios();
+      } else {
+        const err = await res.json();
+        alert(err.message || 'No se pudo eliminar el envío.');
+      }
+    } catch (error) {
+      console.error("Error al eliminar:", error);
+      alert('Error de conexión con el backend.');
+    }
+  };
+
+  const handleCambiarEstado = async (id, nuevoEstado) => {
+    setCambiandoEstado(id);
+    setErrorEstado('');
+
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_URL}/envios/${id}/estado?nuevo_estado=${encodeURIComponent(nuevoEstado)}`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        cargarEnvios();
+      } else {
+        setErrorEstado(data.message || 'Error al cambiar estado');
+      }
+    } catch {
+      setErrorEstado('Error de conexión con el backend.');
+    } finally {
+      setCambiandoEstado(null);
+    }
+  };
+
   const datosFiltrados = envios.filter((item) => {
     const texto = buscar.toLowerCase().trim();
     if (!texto) return true;
-
     return (
       item.id.toString().includes(texto) ||
       item.destino.toLowerCase().includes(texto) ||
@@ -124,15 +172,14 @@ export default function Envios() {
 
       {activeTab === 'listar' ? (
         <div className="space-y-4">
-          
-          {/* Barra de Rastreo */}
+
           <div className="bg-[#111827] border border-slate-800/60 p-4 rounded-xl flex items-center gap-3">
             <div className="text-slate-500 pl-1">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
-            <input 
+            <input
               type="text"
               value={buscar}
               onChange={(e) => setBuscar(e.target.value)}
@@ -140,14 +187,29 @@ export default function Envios() {
               className="w-full bg-transparent text-sm text-white focus:outline-none placeholder-slate-500"
             />
             {buscar && (
-              <button 
+              <button
                 onClick={() => setBuscar('')}
                 className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-lg transition-all"
               >
                 Limpiar
               </button>
             )}
+            <button
+              onClick={cargarEnvios}
+              className="text-xs bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 font-semibold"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              Actualizar
+            </button>
           </div>
+
+          {errorEstado && (
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs font-medium">
+              {errorEstado}
+            </div>
+          )}
 
           <div className="bg-[#111827] border border-slate-800/60 rounded-2xl overflow-hidden shadow-xl">
             {loading ? (
@@ -166,6 +228,8 @@ export default function Envios() {
                       <th className="px-6 py-4">Ruta (Origen ➔ Destino)</th>
                       <th className="px-6 py-4">Masa (Kg)</th>
                       <th className="px-6 py-4">Estado</th>
+                      <th className="px-6 py-4">Cambiar Estado</th>
+                      <th className="px-6 py-4 text-center">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-850 text-sm">
@@ -181,10 +245,50 @@ export default function Envios() {
                         <td className="px-6 py-4 font-mono text-slate-300">{e.peso} Kg</td>
                         <td className="px-6 py-4">
                           <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase ${
-                            e.estado === 'Pendiente' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                            e.estado === 'Pendiente' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : e.estado === 'Enviado' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' : e.estado === 'Entregado' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
                           }`}>
                             {e.estado}
                           </span>
+                        </td>
+                        <td className="px-6 py-4">
+                          <select
+                            value=""
+                            onChange={(ev) => {
+                              const nuevo = ev.target.value;
+                              if (nuevo && nuevo !== e.estado) {
+                                handleCambiarEstado(e.id, nuevo);
+                              }
+                            }}
+                            disabled={cambiandoEstado === e.id}
+                            className="bg-[#161f30] border border-slate-800 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500"
+                          >
+                            <option value="">-- Cambiar --</option>
+                            {ESTADOS.filter(s => s !== e.estado).map(s => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-6 py-4 text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={!!confirmDelete[e.id]}
+                              onChange={() => setConfirmDelete(prev => ({ ...prev, [e.id]: !prev[e.id] }))}
+                              className="w-4 h-4 rounded border-slate-600 bg-slate-800 text-blue-600 focus:ring-blue-500"
+                              title="Marcar para confirmar eliminación"
+                            />
+                            <button
+                              onClick={() => handleEliminarEnvio(e.id)}
+                              disabled={!confirmDelete[e.id]}
+                              className={`px-3 py-1 text-xs font-semibold rounded-lg border transition-all ${
+                                confirmDelete[e.id]
+                                  ? 'bg-rose-500/10 border-rose-500/20 text-rose-400 hover:bg-rose-500/20'
+                                  : 'bg-slate-800/50 border-slate-800 text-slate-600 cursor-not-allowed'
+                              }`}
+                            >
+                              Eliminar
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

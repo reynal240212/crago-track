@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Clientes from './components/Clientes'; 
 import Envios from './components/Envios';
 import Conductores from './components/Conductores';
+import Rastreo from './components/Rastreo';
 import Login from './components/Login'; // <-- IMPORTAMOS EL LOGIN
 
 export default function App() {
@@ -46,7 +47,7 @@ export default function App() {
         } else {
           setApiStatus('offline');
         }
-      } catch (error) {
+      } catch {
         setApiStatus('offline');
       }
     };
@@ -86,6 +87,7 @@ export default function App() {
               { id: 'Clientes', label: 'Clientes', icon: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2m8-10a4 4 0 100-8 4 4 0 000 8zm8-3a3 3 0 100-6M3 21v-2a4 4 0 01.48-1.92' },
               { id: 'Envíos', label: 'Gestión de Envíos', icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4' },
               { id: 'Conductores', label: 'Conductores', icon: 'M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14' },
+              { id: 'Rastreo', label: 'Rastreo', icon: 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z' },
             ].map((item) => {
               const active = opcion === item.id;
               return (
@@ -242,6 +244,7 @@ export default function App() {
           {opcion === 'Clientes' && <Clientes />}
           {opcion === 'Envíos' && <Envios />}
           {opcion === 'Conductores' && <Conductores />}
+          {opcion === 'Rastreo' && <Rastreo />}
         </main>
       </div>
 

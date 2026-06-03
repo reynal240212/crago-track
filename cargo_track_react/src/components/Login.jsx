@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 export default function Login({ onLoginSuccess }) {
   const [username, setUsername] = useState('');
@@ -39,7 +39,7 @@ export default function Login({ onLoginSuccess }) {
       } else {
         setError(data.message || 'Usuario o contraseña incorrectos.');
       }
-    } catch (err) {
+    } catch {
       setError('No se pudo conectar con el servidor.');
     } finally {
       setLoading(false);

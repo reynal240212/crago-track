@@ -1,62 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+
+const API = 'http://127.0.0.1:8005';
 
 export default function Clientes() {
-  const [activeTab, setActiveTab] = useState('listar');
+  const [tab, setTab] = useState('listar');
   const [clientes, setClientes] = useState([]);
-  const [loading, setLoading] = useState(false);
-  
-  // Estados del formulario
+  const [cargando, setCargando] = useState(false);
+
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
   const [telefono, setTelefono] = useState('');
-  const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
-
-  const API_URL = 'http://127.0.0.1:8005';
-
-  // Cargar clientes desde la API
-  const cargarClientes = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_URL}/clientes/`);
-      if (res.ok) {
-        const data = await res.json();
-        setClientes(data);
-      }
-    } catch (error) {
-      console.error("Error cargando clientes:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [msg, setMsg] = useState({ type: '', text: '' });
 
   useEffect(() => {
-    if (activeTab === 'listar') cargarClientes();
-  }, [activeTab]);
+    if (tab !== 'listar') return;
+    const timer = setTimeout(() => {
+      setCargando(true);
+      fetch(`${API}/clientes/`)
+        .then(r => r.ok ? r.json() : [])
+        .then(setClientes)
+        .catch(() => {})
+        .finally(() => setCargando(false));
+    });
+    return () => clearTimeout(timer);
+  }, [tab]);
 
-  // Registrar nuevo cliente con autenticación JWT integrada
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setStatusMsg({ type: '', text: '' });
+    setMsg({ type: '', text: '' });
 
     if (!nombre || !email || !telefono) {
-      setStatusMsg({ type: 'error', text: '⚠️ Todos los campos son obligatorios.' });
+      setMsg({ type: 'error', text: 'Faltan campos obligatorios.' });
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setMsg({ type: 'error', text: 'Sesión expirada. Inicia sesión de nuevo.' });
       return;
     }
 
     try {
-      // 1. Obtener Token JWT seguro
-      const loginRes = await fetch(`${API_URL}/auth/token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ username: 'admin', password: 'secret123' })
-      });
-
-      if (!loginRes.ok) throw new Error('Falló la autenticación base');
-      const authData = await loginRes.json();
-      const token = authData.access_token;
-
-      // 2. Enviar datos del cliente con la cabecera Bearer
-      const res = await fetch(`${API_URL}/clientes/`, {
+      const res = await fetch(`${API}/clientes/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -66,14 +51,14 @@ export default function Clientes() {
       });
 
       if (res.status === 201) {
-        setStatusMsg({ type: 'success', text: `🎉 ¡Cliente '${nombre}' registrado con éxito!` });
+        setMsg({ type: 'success', text: `Cliente '${nombre}' registrado.` });
         setNombre(''); setEmail(''); setTelefono('');
       } else {
-        const errData = await res.json();
-        setStatusMsg({ type: 'error', text: `❌ Error: ${errData.message || 'No se pudo crear'}` });
+        const err = await res.json();
+        setMsg({ type: 'error', text: err.detail || err.message || 'Error al crear cliente' });
       }
-    } catch (error) {
-      setStatusMsg({ type: 'error', text: '🔴 Error de conexión con el servidor.' });
+    } catch {
+      setMsg({ type: 'error', text: 'No se pudo conectar con el servidor.' });
     }
   };
 
@@ -84,29 +69,28 @@ export default function Clientes() {
           <h2 className="text-2xl font-bold text-white tracking-tight">Directorio de Clientes</h2>
           <p className="text-slate-400 text-sm mt-0.5">Administración y alta de cuentas corporativas.</p>
         </div>
-        {/* Pestañas de Navegación Interna */}
         <div className="flex bg-[#172033] p-1 rounded-xl border border-slate-800">
-          <button 
-            onClick={() => setActiveTab('listar')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${activeTab === 'listar' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
+          <button
+            onClick={() => setTab('listar')}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${tab === 'listar' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
           >
             Ver Directorio
           </button>
-          <button 
-            onClick={() => setActiveTab('crear')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${activeTab === 'crear' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
+          <button
+            onClick={() => setTab('crear')}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all ${tab === 'crear' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
           >
             + Nuevo Cliente
           </button>
         </div>
       </div>
 
-      {activeTab === 'listar' ? (
+      {tab === 'listar' ? (
         <div className="bg-[#111827] border border-slate-800/60 rounded-2xl overflow-hidden shadow-xl">
-          {loading ? (
-            <div className="p-8 text-center text-slate-400 font-medium">Consultando registros asíncronos...</div>
+          {cargando ? (
+            <div className="p-8 text-center text-slate-400">Cargando...</div>
           ) : clientes.length === 0 ? (
-            <div className="p-12 text-center text-slate-500">No se registran clientes en el sistema actualmente.</div>
+            <div className="p-12 text-center text-slate-500">No hay clientes registrados.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -119,7 +103,7 @@ export default function Clientes() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-850 text-sm">
-                  {clientes.map((c) => (
+                  {clientes.map(c => (
                     <tr key={c.id} className="hover:bg-slate-800/30 transition-colors">
                       <td className="px-6 py-4 font-mono font-bold text-blue-500">#{c.id}</td>
                       <td className="px-6 py-4 text-white font-medium">{c.nombre}</td>
@@ -151,14 +135,14 @@ export default function Clientes() {
               </div>
             </div>
 
-            {statusMsg.text && (
-              <div className={`p-4 rounded-xl text-xs font-medium border ${statusMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-rose-500/10 border-rose-500/20 text-rose-400'}`}>
-                {statusMsg.text}
+            {msg.text && (
+              <div className={`p-4 rounded-xl text-xs font-medium border ${msg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-rose-500/10 border-rose-500/20 text-rose-400'}`}>
+                {msg.text}
               </div>
             )}
 
             <button type="submit" className="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm py-3 rounded-xl transition-all shadow-lg shadow-blue-600/10">
-              Guardar Cliente en Base de Datos
+              Guardar Cliente
             </button>
           </form>
         </div>
